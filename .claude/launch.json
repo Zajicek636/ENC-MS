@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "animace",
+      "runtimeExecutable": "C:\\ENC-MS\\.venv\\Scripts\\python.exe",
+      "runtimeArgs": ["-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", "C:\\ENC-MS\\results"],
+      "port": 8765
+    }
+  ]
+}

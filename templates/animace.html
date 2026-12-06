@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animace balení objednávek</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1d232b; --muted: #5f6b7a; --line: #d5dbe3;
+    --accent: #2f6fd6; --accent-soft: #dbe7fb; --brk: #e39b1b; --brk-soft: #fbecd0;
+    --done: #8a96a6; --grid: #e7ebf0; --qb: #2f6fd6; --qk: #c2410c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12161c; --panel: #1b2129; --text: #e6eaf0; --muted: #9aa5b4; --line: #333c48;
+      --accent: #6aa0ff; --accent-soft: #23344f; --brk: #f0b048; --brk-soft: #3d311b;
+      --done: #6d7886; --grid: #262e38; --qb: #6aa0ff; --qk: #fb8a4c;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12161c; --panel: #1b2129; --text: #e6eaf0; --muted: #9aa5b4; --line: #333c48;
+    --accent: #6aa0ff; --accent-soft: #23344f; --brk: #f0b048; --brk-soft: #3d311b;
+    --done: #6d7886; --grid: #262e38; --qb: #6aa0ff; --qk: #fb8a4c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  .sub { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 10px; }
+  .bar label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
+  select, button { font: inherit; color: var(--text); background: var(--panel);
+                   border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  button { cursor: pointer; min-width: 38px; }
+  button:hover, select:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; min-width: 96px; font-weight: 600; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 12px; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  canvas { display: block; width: 100%; }
+  #scene { aspect-ratio: 1000 / 430; }
+  #chart { height: 190px; cursor: pointer; margin-top: 6px; }
+  .time { display: flex; gap: 10px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  .time input[type=range] { flex: 1 1 260px; accent-color: var(--accent); }
+  .clock { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 170px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+  td { padding: 2px 4px; border-bottom: 1px solid var(--grid); }
+  td:last-child { text-align: right; font-weight: 600; }
+  td.k { color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 6px; }
+  .side .card + .card { margin-top: 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+                         margin-right: 5px; vertical-align: -1px; background: var(--c); }
+  .note { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; font-size: 11px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Animace balení objednávek</h1>
+  <p class="sub">Přehrávání zaznamenaného simulačního běhu (SimPy) – tandem balení → kontrola. Všechny parametry jsou MODELOVÝ PŘEDPOKLAD – návrh.</p>
+
+  <div class="card">
+    <div class="bar">
+      <label>Zatížení <select id="selLoad"></select></label>
+      <label>Baliči / kontroloři <select id="selSplit"></select></label>
+      <label>Pauzy <select id="selBreaks"><option value="1">střídavé pauzy</option><option value="0">bez pauz</option></select></label>
+      <label>Replikace <select id="selRep"></select></label>
+      <label>Rychlost <select id="selSpeed">
+        <option value="1">1 min/s</option><option value="2">2 min/s</option><option value="5" selected>5 min/s</option>
+        <option value="10">10 min/s</option><option value="20">20 min/s</option><option value="60">60 min/s</option>
+      </select></label>
+    </div>
+    <div class="layout">
+      <div>
+        <canvas id="scene"></canvas>
+        <div class="time">
+          <button id="btnPlay" class="primary" title="Mezerník">▶ Spustit</button>
+          <button id="btnBack10" title="Shift + ←">−10</button>
+          <button id="btnBack1" title="←">−1</button>
+          <button id="btnFwd1" title="→">+1</button>
+          <button id="btnFwd10" title="Shift + →">+10</button>
+          <input id="slider" type="range" min="0" max="480" step="0.1" value="0" aria-label="Čas simulace">
+          <span class="clock" id="clock"></span>
+        </div>
+        <canvas id="chart" title="Kliknutím nebo tažením se přesunete v čase"></canvas>
+        <div class="legend">
+          <span style="--c:hsl(140 60% 42%)">čeká krátce</span>
+          <span style="--c:hsl(40 85% 50%)">čeká ≈ 10 min</span>
+          <span style="--c:hsl(0 65% 50%)">čeká ≥ 20 min</span>
+          <span style="--c:var(--accent)">v obsluze</span>
+          <span style="--c:var(--brk)">pracovník na pauze</span>
+          <span style="--c:var(--done)">dokončeno</span>
+        </div>
+        <p class="note">Ovládání: <kbd>mezerník</kbd> spustit/zastavit, <kbd>←</kbd>/<kbd>→</kbd> ±1 min, <kbd>Shift</kbd>+šipka ±10 min, <kbd>Home</kbd>/<kbd>End</kbd> začátek/konec; v grafu lze kliknout nebo táhnout.
+          Svislá čára H = konec směny; po H už objednávky nepřicházejí a rozpracované doběhnou (do D se nepočítají).
+          Jedna replikace je jen ilustrace – průměry přes 30 replikací jsou v results/vysledky.md.</p>
+      </div>
+      <div class="side">
+        <div class="card">
+          <h2>Značení Petriho sítě v čase t</h2>
+          <table id="marking"></table>
+        </div>
+        <div class="card">
+          <h2>Výsledek tohoto běhu v H</h2>
+          <table id="result"></table>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const DATA = /*__DATA__*/null;
+const SHIFT_START_MIN = 8 * 60;  // začátek směny 8:00 (jen pro zobrazení hodin)
+const $ = id => document.getElementById(id);
+const scene = $("scene"), chart = $("chart"), slider = $("slider");
+const W = 1000, HS = 430;
+
+let run = null, t = 0, playing = false, lastFrame = null, snap = true;
+let pos = [];          // vykreslované pozice objednávek (plynulý přesun)
+let chartCache = null; // předkreslené pozadí grafu
+
+// ---------- výběr scénáře ----------
+function fillSelects() {
+  for (const [k, v] of Object.entries(DATA.loads))
+    $("selLoad").add(new Option(`${v.label} (${v.rate} obj./h)`, k));
+  for (let b = 1; b < DATA.N; b++) $("selSplit").add(new Option(`${b} / ${DATA.N - b}`, b));
+  $("selSplit").value = Math.min(4, DATA.N - 1);
+  DATA.seeds.forEach((s, r) => $("selRep").add(new Option(`${r + 1} (seed ${s})`, r)));
+  const anyBreaks = Object.keys(DATA.runs).some(k => k.startsWith("nobreak_"));
+  if (!anyBreaks) $("selBreaks").disabled = true;
+}
+
+function runKey() {
+  const b = +$("selSplit").value, k = DATA.N - b;
+  const pre = $("selBreaks").value === "0" ? "nobreak_" : "";
+  return `${pre}${$("selLoad").value}_B${b}K${k}|${$("selRep").value}`;
+}
+
+function loadRun() {
+  const key = runKey();
+  const r = DATA.runs[key] || DATA.runs[key.replace("nobreak_", "")];
+  const n = r.t.length;
+  const col = c => Float64Array.from(r.t, row => row[c]);
+  run = { ...r, n, a: col(0), sb: col(1), eb: col(2), sk: col(3), ek: col(4),
+          breaks: (r.brkB.length + r.brkK.length) > 0 };
+  run.byEB = [...Array(n).keys()].sort((i, j) => run.eb[i] - run.eb[j] || i - j);
+  run.byEK = [...Array(n).keys()].sort((i, j) => run.ek[i] - run.ek[j] || i - j);
+  run.doneRank = new Int32Array(n);
+  run.byEK.forEach((i, rank) => run.doneRank[i] = rank);
+  run.tEnd = Math.ceil(Math.max(DATA.H, ...run.ek) / 10) * 10;
+  run.series = buildSeries();
+  slider.max = run.tEnd;
+  t = Math.min(t, run.tEnd);
+  pos = new Array(n).fill(null);
+  snap = true; chartCache = null;
+  renderResult();
+}
+
+function buildSeries() {
+  const mk = (inc, dec) => {
+    const ev = [];
+    for (let i = 0; i < run.n; i++) { ev.push([inc[i], 1]); ev.push([dec[i], -1]); }
+    ev.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    const pts = [[0, 0]]; let q = 0, max = 0;
+    for (const [tt, d] of ev) { q += d; pts.push([tt, q]); if (q > max) max = q; }
+    return { pts, max };
+  };
+  return { qb: mk(run.a, run.sb), qk: mk(run.eb, run.sk) };
+}
+
+// ---------- stav v čase t ----------
+function stateAt(tt) {
+  const s = { QB: [], QK: [], SB: [], SK: [], D: 0, A: 0, Dh: 0 };
+  for (let i = 0; i < run.n; i++) {
+    if (run.a[i] > tt) continue;
+    s.A++;
+    if (tt < run.sb[i]) s.QB.push(i);
+    else if (tt < run.eb[i]) s.SB.push(i);
+    else if (tt < run.sk[i]) { /* fronta kontroly: řazení podle eb níže */ }
+    else if (tt < run.ek[i]) s.SK.push(i);
+    else { s.D++; if (run.ek[i] <= DATA.H) s.Dh++; }
+  }
+  for (const i of run.byEB) if (run.eb[i] <= tt && tt < run.sk[i]) s.QK.push(i);
+  const onBreak = list => list.filter(([b, e]) => b <= tt && tt < e);
+  s.brkB = onBreak(run.brkB); s.brkK = onBreak(run.brkK);
+  // nevybrané pauzy = B − počet již zahájených (bez pauz je Pc = 0)
+  s.PcB = run.breaks ? run.B - run.brkB.filter(([b]) => b <= tt).length : 0;
+  s.PcK = run.breaks ? run.K - run.brkK.filter(([b]) => b <= tt).length : 0;
+  return s;
+}
+
+// ---------- geometrie scény ----------
+const R = {
+  src: { x: 42, y: 235 },
+  qb: { x0: 82, x1: 300, y0: 78, y1: 400 },
+  stB: { x0: 330, x1: 478, y0: 78, y1: 400 },
+  qk: { x0: 508, x1: 686, y0: 78, y1: 400 },
+  stK: { x0: 716, x1: 864, y0: 78, y1: 400 },
+  done: { x0: 890, x1: 990, y0: 150, y1: 400 },
+};
+
+function slotRect(st, i, cap) {
+  const gap = 8, avail = st.y1 - st.y0;
+  const h = Math.min(66, (avail - gap * (cap - 1)) / cap);
+  const top = st.y0 + (avail - (cap * h + (cap - 1) * gap)) / 2;
+  return { x: st.x0, y: top + i * (h + gap), w: st.x1 - st.x0, h };
+}
+
+function gridFor(reg, n, maxS = 16) {
+  const w = reg.x1 - reg.x0, h = reg.y1 - reg.y0;
+  let s = maxS;
+  while (s > 3) {
+    const cols = Math.max(1, Math.floor(w / s));
+    if (Math.ceil(n / cols) * s <= h) break;
+    s -= 0.5;
+  }
+  return { s, cols: Math.max(1, Math.floor(w / s)) };
+}
+function queueXY(reg, g, j) {
+  // čelo fronty vpravo u šipky toku; další řady střídavě pod a nad prostřední řadou
+  const col = j % g.cols, row = Math.floor(j / g.cols);
+  const rowsFit = Math.floor((reg.y1 - reg.y0) / g.s);
+  const mid = (reg.y0 + reg.y1) / 2, off = row % 2 ? (row + 1) / 2 : -row / 2;
+  let y = mid - off * g.s;
+  if (rowsFit % 2 === 0) y -= g.s / 2;
+  return { x: reg.x1 - g.s / 2 - col * g.s, y: Math.min(reg.y1 - g.s / 2, Math.max(reg.y0 + g.s / 2, y)) };
+}
+function doneXY(j, n) {
+  const g = gridFor(R.done, Math.max(n, 60), 8);
+  const col = j % g.cols, row = Math.floor(j / g.cols);
+  return { x: R.done.x0 + g.s / 2 + col * g.s, y: R.done.y1 - g.s / 2 - row * g.s, r: Math.min(3, g.s * 0.38) };
+}
+
+// ---------- barvy ----------
+let C = {};
+function readColors() {
+  const cs = getComputedStyle(document.documentElement);
+  for (const k of ["bg", "panel", "text", "muted", "line", "accent", "accent-soft", "brk", "brk-soft", "done", "grid", "qb", "qk"])
+    C[k] = cs.getPropertyValue("--" + k).trim();
+  chartCache = null;
+}
+const waitColor = w => `hsl(${Math.max(0, 140 - 7 * w)} ${60 + Math.min(25, w)}% ${45}%)`;
+
+// ---------- kreslení ----------
+function setupCanvas(cv, logicalW, logicalH) {
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = cv.clientWidth, cssH = logicalH ? cssW * logicalH / logicalW : cv.clientHeight;
+  if (cv.width !== Math.round(cssW * dpr) || cv.height !== Math.round(cssH * dpr)) {
+    cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+    if (cv === chart) chartCache = null;
+  }
+  const ctx = cv.getContext("2d");
+  return { ctx, dpr, cssW, cssH };
+}
+
+function arrow(ctx, x0, x1, y) {
+  ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x1 - 7, y - 4); ctx.lineTo(x1 - 7, y + 4); ctx.closePath(); ctx.fill();
+}
+
+function drawScene(s, dtReal) {
+  const { ctx, dpr, cssW } = setupCanvas(scene, W, HS);
+  const k = cssW / W;
+  ctx.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
+  ctx.clearRect(0, 0, W, HS);
+  ctx.textBaseline = "alphabetic";
+
+  // tok
+  ctx.strokeStyle = C.line; ctx.fillStyle = C.line; ctx.lineWidth = 2;
+  arrow(ctx, R.src.x + 18, R.qb.x0 - 4, 235); arrow(ctx, R.qb.x1 + 4, R.stB.x0 - 4, 235);
+  arrow(ctx, R.stB.x1 + 4, R.qk.x0 - 4, 235); arrow(ctx, R.qk.x1 + 4, R.stK.x0 - 4, 235);
+  arrow(ctx, R.stK.x1 + 4, R.done.x0 - 4, 235);
+
+  // oblasti front
+  for (const reg of [R.qb, R.qk]) {
+    ctx.fillStyle = C.grid; roundRect(ctx, reg.x0 - 4, reg.y0 - 4, reg.x1 - reg.x0 + 8, reg.y1 - reg.y0 + 8, 8); ctx.fill();
+  }
+  // nadpisy
+  ctx.fillStyle = C.text; ctx.font = "600 15px system-ui, sans-serif"; ctx.textAlign = "center";
+  const head = (x, y, a, b) => { ctx.fillStyle = C.text; ctx.font = "600 15px system-ui, sans-serif"; ctx.fillText(a, x, y);
+                                 ctx.fillStyle = C.muted; ctx.font = "13px system-ui, sans-serif"; ctx.fillText(b, x, y + 18); };
+  head((R.qb.x0 + R.qb.x1) / 2, 34, `Fronta před balením`, `Q_B = ${s.QB.length}`);
+  head((R.stB.x0 + R.stB.x1) / 2, 34, `Balení`, `B = ${run.B}, volní R_B = ${run.B - s.SB.length - s.brkB.length}`);
+  head((R.qk.x0 + R.qk.x1) / 2, 34, `Fronta před kontrolou`, `Q_K = ${s.QK.length}`);
+  head((R.stK.x0 + R.stK.x1) / 2, 34, `Kontrola`, `K = ${run.K}, volní R_K = ${run.K - s.SK.length - s.brkK.length}`);
+  head((R.done.x0 + R.done.x1) / 2, 34, `Hotovo`, t <= DATA.H ? `D = ${s.D}` : `D(H) = ${s.Dh}`);
+
+  // zdroj
+  ctx.fillStyle = t < DATA.H ? C.accent : C.line;
+  ctx.beginPath(); ctx.arc(R.src.x, R.src.y, 16, 0, 2 * Math.PI); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = "600 12px system-ui, sans-serif"; ctx.fillText(s.A, R.src.x, R.src.y + 4);
+  ctx.fillStyle = C.muted; ctx.font = "12px system-ui, sans-serif";
+  ctx.fillText(t < DATA.H ? "příchody" : "uzavřeno", R.src.x, R.src.y + 34);
+
+  // pracoviště
+  const targets = new Array(run.n);
+  const drawStation = (st, cap, inService, slots, startArr, endArr, brks, label) => {
+    const busy = new Map(inService.map(i => [slots[i], i]));
+    const brk = new Map(brks.map(([b, e, sl]) => [sl, [b, e]]));
+    for (let j = 0; j < cap; j++) {
+      const r = slotRect(st, j, cap);
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([]);
+      if (busy.has(j)) {
+        const i = busy.get(j);
+        ctx.fillStyle = C["accent-soft"]; ctx.strokeStyle = C.accent;
+        roundRect(ctx, r.x, r.y, r.w, r.h, 7); ctx.fill(); ctx.stroke();
+        const p = Math.min(1, (t - startArr[i]) / (endArr[i] - startArr[i]));
+        ctx.fillStyle = C.accent; roundRect(ctx, r.x + 30, r.y + r.h - 9, (r.w - 40) * p, 4, 2); ctx.fill();
+        ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.font = `${Math.min(13, r.h * 0.35)}px system-ui, sans-serif`;
+        ctx.fillText(`#${i + 1} · ${label}`, r.x + 30, r.y + Math.min(r.h * 0.5, 22));
+        targets[i] = { x: r.x + 15, y: r.y + r.h / 2, c: C.accent };
+      } else if (brk.has(j)) {
+        const [b, e] = brk.get(j);
+        ctx.fillStyle = C["brk-soft"]; ctx.strokeStyle = C.brk;
+        roundRect(ctx, r.x, r.y, r.w, r.h, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = C.brk; ctx.textAlign = "left"; ctx.font = `600 ${Math.min(13, r.h * 0.35)}px system-ui, sans-serif`;
+        ctx.fillText(`pauza · ještě ${Math.ceil(e - t)} min`, r.x + 10, r.y + r.h / 2 + 4);
+      } else {
+        ctx.strokeStyle = C.line; ctx.setLineDash([4, 4]);
+        roundRect(ctx, r.x, r.y, r.w, r.h, 7); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = C.muted; ctx.textAlign = "left"; ctx.font = `${Math.min(13, r.h * 0.35)}px system-ui, sans-serif`;
+        ctx.fillText("volný", r.x + 10, r.y + r.h / 2 + 4);
+      }
+    }
+  };
+  drawStation(R.stB, run.B, s.SB, run.slotB, run.sb, run.eb, s.brkB, "balení");
+  drawStation(R.stK, run.K, s.SK, run.slotK, run.sk, run.ek, s.brkK, "kontrola");
+
+  // cíle objednávek ve frontách a v hotových
+  const gB = gridFor(R.qb, s.QB.length), gK = gridFor(R.qk, s.QK.length);
+  s.QB.forEach((i, j) => { const p = queueXY(R.qb, gB, j); targets[i] = { ...p, r: Math.min(5, gB.s * 0.38), c: waitColor(t - run.a[i]) }; });
+  s.QK.forEach((i, j) => { const p = queueXY(R.qk, gK, j); targets[i] = { ...p, r: Math.min(5, gK.s * 0.38), c: waitColor(t - run.eb[i]) }; });
+  for (let i = 0; i < run.n; i++) {
+    if (run.a[i] > t) { pos[i] = null; continue; }
+    if (run.ek[i] <= t) { const p = doneXY(run.doneRank[i], run.n); targets[i] = { ...p, c: C.done }; }
+  }
+
+  // plynulý přesun a kreslení teček
+  const f = snap ? 1 : 1 - Math.exp(-dtReal * 10);
+  for (let i = 0; i < run.n; i++) {
+    const g = targets[i];
+    if (!g) continue;
+    if (!pos[i]) pos[i] = snap ? { x: g.x, y: g.y } : { x: R.src.x, y: R.src.y };
+    pos[i].x += (g.x - pos[i].x) * f; pos[i].y += (g.y - pos[i].y) * f;
+    ctx.fillStyle = g.c;
+    ctx.beginPath(); ctx.arc(pos[i].x, pos[i].y, g.r ?? 5, 0, 2 * Math.PI); ctx.fill();
+  }
+  snap = false;
+
+  // přetečení hotových (počet v rohu)
+  ctx.textAlign = "center"; ctx.fillStyle = C.muted; ctx.font = "12px system-ui, sans-serif";
+  if (t > DATA.H) ctx.fillText(`po H: +${s.D - s.Dh}`, (R.done.x0 + R.done.x1) / 2, R.done.y0 - 14);
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  w = Math.max(0, w); r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+// ---------- graf front ----------
+const CM = { l: 44, r: 12, t: 48, b: 24 };
+function chartX(tt, w) { return CM.l + (w - CM.l - CM.r) * tt / run.tEnd; }
+function drawChart() {
+  const { ctx, dpr, cssW, cssH } = setupCanvas(chart);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (!chartCache) {
+    chartCache = document.createElement("canvas");
+    chartCache.width = chart.width; chartCache.height = chart.height;
+    const c = chartCache.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const ymax = Math.max(5, run.series.qb.max, run.series.qk.max) * 1.08;
+    const y = v => cssH - CM.b - (cssH - CM.t - CM.b) * v / ymax;
+    c.font = "11px system-ui, sans-serif"; c.textAlign = "right"; c.fillStyle = C.muted;
+    c.strokeStyle = C.grid; c.lineWidth = 1;
+    const step = niceStep(ymax);
+    for (let v = 0; v <= ymax; v += step) { c.beginPath(); c.moveTo(CM.l, y(v)); c.lineTo(cssW - CM.r, y(v)); c.stroke(); c.fillText(v, CM.l - 6, y(v) + 4); }
+    c.textAlign = "center";
+    for (let m = 0; m <= run.tEnd; m += 60) c.fillText(`${m}`, chartX(m, cssW), cssH - 8);
+    // pauzy jako pruhy
+    const band = (list, col, yy, lab) => {
+      c.fillStyle = col; c.globalAlpha = 0.85;
+      for (const [b, e] of list) c.fillRect(chartX(b, cssW), yy, chartX(e, cssW) - chartX(b, cssW), 5);
+      c.globalAlpha = 1;
+      if (list.length) { c.fillStyle = C.muted; c.textAlign = "left"; c.fillText(lab, chartX(list[list.length - 1][1], cssW) + 6, yy + 5); }
+    };
+    band(run.brkB, C.qb, 24, "pauzy baličů"); band(run.brkK, C.qk, 34, "pauzy kontrolorů");
+    // H
+    c.strokeStyle = C.muted; c.setLineDash([4, 3]);
+    c.beginPath(); c.moveTo(chartX(DATA.H, cssW), CM.t - 4); c.lineTo(chartX(DATA.H, cssW), cssH - CM.b); c.stroke(); c.setLineDash([]);
+    const hx = chartX(DATA.H, cssW), nearRight = hx > cssW - CM.r - 110;
+    c.fillStyle = C.muted; c.textAlign = nearRight ? "right" : "left";
+    c.fillText("H (konec směny)", hx + (nearRight ? -4 : 4), CM.t + 6);
+    // schodovité průběhy
+    const line = (pts, col) => {
+      c.strokeStyle = col; c.lineWidth = 1.6; c.beginPath();
+      let prev = 0; c.moveTo(chartX(0, cssW), y(0));
+      for (const [tt, q] of pts) { c.lineTo(chartX(tt, cssW), y(prev)); c.lineTo(chartX(tt, cssW), y(q)); prev = q; }
+      c.lineTo(chartX(run.tEnd, cssW), y(prev)); c.stroke();
+    };
+    line(run.series.qb.pts, C.qb); line(run.series.qk.pts, C.qk);
+    c.textAlign = "left"; c.font = "600 12px system-ui, sans-serif";
+    c.fillStyle = C.qb; c.fillText("— Q_B fronta před balením", CM.l, 13);
+    c.fillStyle = C.qk; c.fillText("— Q_K fronta před kontrolou", CM.l + 200, 13);
+    c.fillStyle = C.muted; c.font = "11px system-ui, sans-serif"; c.textAlign = "right";
+    c.fillText("min", CM.l - 6, cssH - 8);
+  }
+  ctx.clearRect(0, 0, cssW, cssH);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(chartCache, 0, 0); ctx.restore();
+  const x = chartX(t, cssW);
+  ctx.strokeStyle = C.text; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x, CM.t - 6); ctx.lineTo(x, cssH - CM.b); ctx.stroke();
+}
+function niceStep(max) {
+  const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const m of [1, 2, 5, 10]) if (raw <= m * p) return m * p;
+  return 10 * p;
+}
+
+// ---------- panely ----------
+function renderMarking(s) {
+  const rows = [
+    ["A", "vzniklé objednávky", s.A],
+    ["Q_B", "čekají na balení", s.QB.length],
+    ["S_B", "balí se", s.SB.length],
+    ["R_B", "volní baliči", run.B - s.SB.length - s.brkB.length],
+    ["Pz_B", "balič na pauze", s.brkB.length],
+    ["Pc_B", "nevybrané pauzy baličů", s.PcB],
+    ["Q_K", "čekají na kontrolu", s.QK.length],
+    ["S_K", "kontrolují se", s.SK.length],
+    ["R_K", "volní kontroloři", run.K - s.SK.length - s.brkK.length],
+    ["Pz_K", "kontrolor na pauze", s.brkK.length],
+    ["Pc_K", "nevybrané pauzy kontrolorů", s.PcK],
+    ["D", "dokončené", s.D],
+  ];
+  $("marking").innerHTML = rows.map(([k, d, v]) => `<tr><td class="k">${k}</td><td>${d}</td><td>${v}</td></tr>`).join("");
+}
+function renderResult() {
+  const m = run.m, f = (v, d = 1) => v == null ? "–" : (+v).toFixed(d).replace(".", ",");
+  const rows = [
+    ["dokončené D", m.D], ["nedokončené U", m.U],
+    ["– ve frontě / v balení", `${m.U_QB} / ${m.U_SB}`], ["– ve frontě / v kontrole", `${m.U_QK} / ${m.U_SK}`],
+    ["průměrné čekání W_B", f(m.W_B_mean) + " min"], ["průměrné čekání W_K", f(m.W_K_mean) + " min"],
+    ["max Q_B / max Q_K", `${m.Lq_B_max} / ${m.Lq_K_max}`],
+    ["vytížení ρ_B / ρ_K", `${f(m.rho_B * 100, 0)} % / ${f(m.rho_K * 100, 0)} %`],
+    ["doběh po H", f(m.drain_after_H_min) + " min"],
+  ];
+  $("result").innerHTML = rows.map(([d, v]) => `<tr><td>${d}</td><td>${v}</td></tr>`).join("");
+}
+
+function fmtClock(tt) {
+  const tot = SHIFT_START_MIN + tt, h = Math.floor(tot / 60), mm = Math.floor(tot % 60);
+  return `t = ${tt.toFixed(1).replace(".", ",")} min · ${h}:${String(mm).padStart(2, "0")}`;
+}
+
+// ---------- smyčka a ovládání ----------
+function frame(now) {
+  const dt = lastFrame == null ? 0 : Math.min(0.1, (now - lastFrame) / 1000);
+  lastFrame = now;
+  if (playing) {
+    t += dt * +$("selSpeed").value;
+    if (t >= run.tEnd) { t = run.tEnd; setPlaying(false); }
+    slider.value = t;
+  }
+  const s = stateAt(t);
+  drawScene(s, dt);
+  drawChart();
+  renderMarking(s);
+  $("clock").textContent = fmtClock(t) + (t > DATA.H ? " (doběh po H)" : "");
+  requestAnimationFrame(frame);
+}
+function setPlaying(p) {
+  playing = p;
+  if (p && t >= run.tEnd) { t = 0; snap = true; }
+  $("btnPlay").textContent = p ? "❚❚ Zastavit" : "▶ Spustit";
+}
+function seek(tt, smooth = false) {
+  const nt = Math.max(0, Math.min(run.tEnd, tt));
+  if (!smooth || Math.abs(nt - t) > 3) snap = true;
+  t = nt; slider.value = t;
+}
+
+$("btnPlay").onclick = () => setPlaying(!playing);
+$("btnBack10").onclick = () => seek(t - 10);
+$("btnBack1").onclick = () => seek(t - 1, true);
+$("btnFwd1").onclick = () => seek(t + 1, true);
+$("btnFwd10").onclick = () => seek(t + 10);
+slider.oninput = () => seek(+slider.value);
+for (const id of ["selLoad", "selSplit", "selBreaks", "selRep"]) $(id).onchange = () => { loadRun(); };
+
+let dragging = false;
+const chartSeek = e => { const r = chart.getBoundingClientRect();
+  seek((e.clientX - r.left - CM.l) / (r.width - CM.l - CM.r) * run.tEnd); };
+chart.addEventListener("pointerdown", e => { dragging = true; chart.setPointerCapture(e.pointerId); chartSeek(e); });
+chart.addEventListener("pointermove", e => { if (dragging) chartSeek(e); });
+chart.addEventListener("pointerup", () => dragging = false);
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT" && e.target !== slider) return;
+  if (e.code === "Space") { e.preventDefault(); setPlaying(!playing); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); seek(t - (e.shiftKey ? 10 : 1), !e.shiftKey); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); seek(t + (e.shiftKey ? 10 : 1), !e.shiftKey); }
+  else if (e.key === "Home") { e.preventDefault(); seek(0); }
+  else if (e.key === "End") { e.preventDefault(); seek(run.tEnd); }
+});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readColors);
+window.addEventListener("resize", () => { chartCache = null; });
+
+fillSelects();
+readColors();
+loadRun();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

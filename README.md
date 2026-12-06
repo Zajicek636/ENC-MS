@@ -33,8 +33,13 @@ python -m venv .venv
 ```powershell
 .venv\Scripts\python make_presentation.py
 ```
+```powershell
+.venv\Scripts\python make_animation.py
+```
 
-Pořadí kroků: testy → kontrola a diagram sítě → experimenty (720 běhů, několik sekund) → grafy a tabulky → prezentace. Při stejném `config.toml` dávají experimenty identické výsledky (pevné seedy).
+Pořadí kroků: testy → kontrola a diagram sítě → experimenty (720 běhů, několik sekund) → grafy a tabulky → prezentace → animace.
+
+**Animace:** `make_animation.py` vytvoří samostatnou stránku [results/animace.html](results/animace.html), která se otevře v prohlížeči bez serveru a bez internetu. Přehrává zaznamenané běhy (všech 5 rozdělení × 2 zatížení × s pauzami / bez pauz × replikace 1–5, stejné seedy jako experimenty): spustit/zastavit, posun v čase (posuvník, tlačítka ±1/±10 min, kliknutí do grafu front, klávesy), rychlost 1–60 min/s. Vedle scény ukazuje značení Petriho sítě v čase t a výsledek běhu v H. Simulace sama zůstává bez GUI, stránka nic nepočítá, jen přehrává uložený průběh. Při stejném `config.toml` dávají experimenty identické výsledky (pevné seedy).
 
 ## Jednotky a konvence
 
@@ -53,7 +58,8 @@ Pořadí kroků: testy → kontrola a diagram sítě → experimenty (720 běhů
 | [experiments.py](experiments.py) | scénáře, replikace, agregace, párové rozdíly, rozhodovací pravidlo, export |
 | [report.py](report.py) | grafy `results/fig_*.png` a tabulky `results/results_tables.md` |
 | [make_presentation.py](make_presentation.py) | generuje [presentation.pptx](presentation.pptx) ze stejných dat |
-| [tests/test_simulation.py](tests/test_simulation.py) | 37 deterministických, hraničních a reprodukčních testů (včetně pauz) |
+| [make_animation.py](make_animation.py), [templates/animace.html](templates/animace.html) | export zaznamenaných běhů a šablona přehrávače → [results/animace.html](results/animace.html) |
+| [tests/test_simulation.py](tests/test_simulation.py) | 39 deterministických, hraničních a reprodukčních testů (včetně pauz a animace) |
 | [model.md](model.md) | vymezení systému, parametry, formální Petriho síť, vazba na SimPy, metriky |
 | [petri_net.svg](petri_net.svg) | diagram Petriho sítě |
 | [decisions.md](decisions.md) | vstupní audit, rozhodnutí, opravy, otevřené otázky |

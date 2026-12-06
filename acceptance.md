@@ -1,6 +1,6 @@
 # Akceptační audit A01–A18 (krok 10)
 
-Audit provedený nad skutečně vytvořenými výstupy (2026-12-06). Model zahrnuje střídavé obědové pauzy (doplněno na žádost uživatele, decisions.md). Testy: 37/37 prošlo ([results/test_log.txt](results/test_log.txt)). Experimenty: 720 běhů (s pauzami, bez pauz pro srovnání, citlivost). Opakovaný úplný běh dal bajtově shodné soubory `runs.csv`, `summary.csv` a `paired_diff.csv` (shodné SHA-256).
+Audit provedený nad skutečně vytvořenými výstupy (2026-12-06). Model zahrnuje střídavé obědové pauzy (doplněno na žádost uživatele, decisions.md). Testy: 39/39 prošlo ([results/test_log.txt](results/test_log.txt)). Experimenty: 720 běhů (s pauzami, bez pauz pro srovnání, citlivost). Opakovaný úplný běh dal bajtově shodné soubory `runs.csv`, `summary.csv` a `paired_diff.csv` (shodné SHA-256).
 
 **Celkový stav: věcně splněno pro navržené parametry. Projekt NENÍ označen za připravený k odevzdání**, dokud uživatel nepotvrdí modelové parametry (decisions.md, otevřená otázka 1) a nevyřeší administrativní body A17/A18.
 
@@ -12,7 +12,7 @@ Audit provedený nad skutečně vytvořenými výstupy (2026-12-06). Model zahrn
 | A04 | Petriho síť: místa čekání, obsluhy, dokončení, personálu; 5 typů přechodů | Z1 §3; Z2 | [petri_net.svg](petri_net.svg); model.md §3.1–3.4 (tabulky míst, přechodů, incidenční matice, M0); navíc podsíť pauz (Pc_*, Pz_*, prioritní t_bs*, t_be*); [petri_net.py](petri_net.py) | SPLNĚNO |
 | A05 | Síť modeluje obsazení/uvolnění zdrojů a je v souladu se simulací | Z1 §3 | model.md §3.5 (invarianty), §4 (vazební tabulka); `PetriNetMarking.fire` je volán z SimPy při každé události a kontroluje invarianty; `check_structure()`, test `test_petri_structure_invariants`, `test_random_run_invariants_and_ranges`, `test_petri_break_priority_structure`, `test_petri_two_breaks_cannot_overlap` | SPLNĚNO |
 | A06 | Python/SimPy, objednávky jako procesy, dvě samostatná Resource, časové události | Z1 §3; Z2 | [simulation.py](simulation.py): `env.process(order(i))`, `simpy.PriorityResource(capacity=B)` a `simpy.PriorityResource(capacity=K)` (priorita jen kvůli pauzám, objednávky mezi sebou FIFO), `env.timeout` | SPLNĚNO |
-| A07 | Bez GUI | Z1 §3 | kontrola zdrojů: žádné tkinter/Qt/web/`plt.show`; matplotlib jen v režimu Agg do souborů | SPLNĚNO |
+| A07 | Bez GUI | Z1 §3 | kontrola zdrojů: simulace běží bez tkinter/Qt/web/`plt.show`; matplotlib jen v režimu Agg do souborů. Animace [results/animace.html](results/animace.html) (doplněna na žádost uživatele) je samostatný přehrávač již zaznamenaných běhů, simulaci neřídí ani nepočítá | SPLNĚNO |
 | A08 | Základní provozní scénář ověřen | Z1 §4 | `base_B3K3` (results/vysledky.md §1: A = 238,4 vs. očekávaných 240, ρ_B ze směny 0,80 vs. nominálních 0,83; čas pauz přesně 30·B, resp. 30·K); deterministické testy včetně pauz | SPLNĚNO |
 | A09 | Několik rozdělení stejného N, B ≥ 1, K ≥ 1 | Z1 §4 | 5 rozdělení 1/5–5/1 při N = 6; `build_scenarios`, test `test_experiment_pipeline_small`, `test_staff_sum_must_match_N` | SPLNĚNO |
 | A10 | Vybrané varianty při zvýšené intenzitě | Z1 §4 | `high_*` (39 obj./h, všech 5 rozdělení, mění se jen λ); párové rozdíly high − base v paired_diff.csv | SPLNĚNO |
@@ -27,7 +27,7 @@ Audit provedený nad skutečně vytvořenými výstupy (2026-12-06). Model zahrn
 
 ## Kontrola návaznosti
 
-zadání (Z1 §1–5) → předpoklady (model.md §2, config.toml) → Petriho síť (petri_net.py, model.md §3) → SimPy (simulation.py; síť je kontrolována při každé události) → testy (37/37) → experimenty (runs.csv) → agregace (summary.csv, paired_diff.csv) → rozhodovací pravidlo (recommendation.json) → grafy, tabulky a prezentace (generované ze stejných CSV) → doporučení 4/2.
+zadání (Z1 §1–5) → předpoklady (model.md §2, config.toml) → Petriho síť (petri_net.py, model.md §3) → SimPy (simulation.py; síť je kontrolována při každé události) → testy (39/39) → experimenty (runs.csv) → agregace (summary.csv, paired_diff.csv) → rozhodovací pravidlo (recommendation.json) → grafy, tabulky a prezentace (generované ze stejných CSV) → doporučení 4/2.
 
 ## Interní kontrola kvality
 

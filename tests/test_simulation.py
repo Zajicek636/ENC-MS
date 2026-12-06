@@ -305,3 +305,29 @@ def test_petri_two_breaks_cannot_overlap():
     net = PetriNetMarking(2, 1, breaks=True)
     net.fire("t_bsB")
     assert not net.enabled("t_bsB")  # R_B = 1, Pc_B = 1, ale C(Pz_B) = 1
+
+
+# --- Animace (přehrávač zaznamenaného běhu) -----------------------------------------
+def test_animation_slot_assignment_handover_and_capacity():
+    from make_animation import assign_slots
+    # konec a začátek ve stejném čase: linka se uvolní dřív, než se znovu obsadí
+    assert assign_slots([(0, 5), (5, 8), (1, 3)], 2) == [0, 0, 1]
+    with pytest.raises(AssertionError):
+        assign_slots([(0, 5), (1, 6), (2, 7)], 2)
+
+
+def test_animation_record_consistent_with_model():
+    from make_animation import record_run
+    plan = BreakPlan(30.0, 180.0)
+    c = cfg(B=3, K=2, H=480.0, lam=0.6, pack=ServiceDist("erlang", 5.0, 2),
+            check=ServiceDist("erlang", 3.0, 3), breaks=plan)
+    rec = record_run(c, seed=7)
+    t = np.array(rec["t"])
+    for st, cap, c0, c1 in (("B", 3, 1, 2), ("K", 2, 3, 4)):
+        iv = [(a, b, s) for (a, b), s in zip(t[:, [c0, c1]], rec[f"slot{st}"])]
+        iv += [(a, b, s) for a, b, s in rec[f"brk{st}"]]
+        assert len(rec[f"brk{st}"]) == cap and all(0 <= s < cap for *_, s in iv)
+        for s in range(cap):  # na jedné lince se obsazení nepřekrývají
+            same = sorted((a, b) for a, b, x in iv if x == s)
+            assert all(b1 <= a2 + 1e-3 for (_, b1), (a2, _) in zip(same, same[1:]))
+    assert rec["m"]["A"] == rec["m"]["D"] + rec["m"]["U"] == len(t)

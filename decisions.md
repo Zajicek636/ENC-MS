@@ -63,6 +63,13 @@
 | 2026-12-06 | Kontrola konzistence sítě a SimPy: rovnost S_B = `count` nahrazena nerovností S_B ≤ `count` ≤ B | SimPy přidělí zdroj čekajícímu požadavku o krok dříve, než proces odpálí t_sB | přísnost kontroly invariantů sítě beze změny |
 | 2026-12-06 | Rozhodovací pravidlo, krok 3: „min U, pak min čekání“ nahrazeno „min (W_B + W_K)“ | při párovém návrhu mají varianty téhož zatížení identické A, takže U = A − D je jen zrcadlem D a krok byl redundantní (a mohl rozhodovat podle nevýznamného rozdílu) | doporučení se nezměnilo (4/2 v obou případech, ověřeno opakovaným během); oprava pravidla, nikoli úprava směřující k výsledku |
 
+## Animace (2026-12-06)
+
+- Na žádost uživatele vznikla simulační animace s ovládáním spustit/zastavit a posunem v čase.
+- Aby zůstalo splněno „bez GUI“ (Z1 §3), simulace se nemění: `make_animation.py` spustí běhy stejným modelem a seedy jako experimenty a záznam (časové značky objednávek a pauz) vloží do samostatné HTML stránky `results/animace.html`, která průběh jen přehrává.
+- Pracovníci jsou v modelu nerozlišitelní (značky v R_B, S_B, Pz_B). Pro kreslení se obsluze a pauze dodatečně přidělí linka (nejnižší volný index); výsledky běhu to nemění a testy ověřují, že se obsazení jedné linky nepřekrývají.
+- Zobrazený čas hodin předpokládá začátek směny v 8:00 (stejně jako komentář plánu pauz v config.toml).
+
 ## Otevřené otázky pro uživatele / vyučujícího
 
 1. **Potvrdit nebo upravit modelové parametry** (N, H, λ_base, λ_high, rozdělení a střední hodnoty dob obsluhy, plán pauz – délka 30 min a začátek okna 180. min, počet replikací). Po změně stačí `python experiments.py && python report.py && python make_presentation.py`.
