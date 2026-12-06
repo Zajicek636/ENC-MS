@@ -114,13 +114,18 @@ def fig_queue_trace():
         grid = np.linspace(0, s.shift_length, 961)
         qb = [np.sum((t[:, 0] <= g) & (g < t[:, 1])) for g in grid]
         qk = [np.sum((t[:, 2] <= g) & (g < t[:, 3])) for g in grid]
+        for st, col, yl in (("B", "#3182bd", (0.0, 0.5)), ("K", "#e6550d", (0.5, 1.0))):
+            for j, (_, _, b0, b1) in enumerate(sorted(b for b in r.breaks if b[0] == st)):
+                ax.axvspan(b0, b1, ymin=yl[0], ymax=yl[1], color=col, alpha=0.12, lw=0,
+                           label=f"pauza ({'balič' if st == 'B' else 'kontrolor'})" if j == 0 else None)
         ax.step(grid, qb, where="post", label="fronta před balením Q_B(t)", color="#3182bd")
         ax.step(grid, qk, where="post", label="fronta před kontrolou Q_K(t)", color="#e6550d")
-        ax.set_title(f"B/K = {s.n_packers}/{s.n_checkers}, 39 obj./h (ilustrační běh, seed {seed})")
+        ax.set_title(f"B/K = {s.n_packers}/{s.n_checkers}, 39 obj./h, s pauzami (ilustrační běh, seed {seed})",
+                     fontsize=10)
         ax.set_xlabel("simulační čas [min]")
         ax.grid(alpha=0.3)
     axes[0].set_ylabel("počet čekajících objednávek")
-    axes[0].legend()
+    axes[0].legend(fontsize=8, loc="upper left")
     fig.tight_layout()
     fig.savefig(OUT / "fig_queue_trace.png", dpi=160)
     plt.close(fig)
@@ -137,10 +142,12 @@ def write_tables():
     with open(OUT / "summary.csv", encoding="utf-8") as fh:
         allrows = list(csv.DictReader(fh))
     lines = ["# Souhrnné výsledky (generováno skriptem report.py ze results/summary.csv)", "",
-             "Průměr ± polovina 95% IS přes replikace (n = 30, t-rozdělení). W = vážený průměr čekání přes "
+             "Průměr ± polovina 95% IS přes replikace (n = 30, t-rozdělení). ρ = vytížení z dostupného pracovního času (bez pauz). W = vážený průměr čekání přes "
              "všechny objednávky, které obsluhu zahájily do H (pooled). Lq = časově vážená délka fronty. "
              "Jednotky: ks, min, ρ jako podíl.", ""]
-    for grp, title in (("main", "Hlavní experiment"), ("sensitivity", "Citlivost: exponenciální doby obsluhy")):
+    for grp, title in (("main", "Hlavní experiment (se střídavými pauzami)"),
+                       ("nobreak", "Srovnání: stejné scénáře bez pauz"),
+                       ("sensitivity", "Citlivost: exponenciální doby obsluhy (s pauzami)")):
         lines += [f"## {title}", "",
                   "| scénář | λ [obj./h] | B/K | A | D | U | Lq_B | Lq_K | W_B [min] | W_K [min] | ρ_B | ρ_K | max Q_B | max Q_K | T_sys [min] |",
                   "|---|---:|:-:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
@@ -174,6 +181,35 @@ def write_tables():
     (OUT / "results_tables.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def fig_breaks_effect():
+    """Čekání s pauzami a bez nich pro rozdělení 3/3 a 4/2 (průměr ± 95% IS)."""
+    with open(OUT / "summary.csv", encoding="utf-8") as fh:
+        rows = {r["scenario_id"]: r for r in csv.DictReader(fh)}
+    if not any(k.startswith("nobreak_") for k in rows):
+        return
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
+    series_def = [("W_B_mean", "nobreak_", "čekání na balení – bez pauz", "#9ecae9"),
+                  ("W_B_mean", "", "čekání na balení – s pauzami", "#3182bd"),
+                  ("W_K_mean", "nobreak_", "čekání na kontrolu – bez pauz", "#fdae6b"),
+                  ("W_K_mean", "", "čekání na kontrolu – s pauzami", "#e6550d")]
+    splits = ["B3K3", "B4K2"]
+    w = 0.2
+    for ax, load in zip(axes, LOADS):
+        for i, (m, pre, lab, col) in enumerate(series_def):
+            vals = [f(rows[f"{pre}{load}_{sp}"][f"{m}__mean"]) for sp in splits]
+            cis = [f(rows[f"{pre}{load}_{sp}"][f"{m}__ci95"]) for sp in splits]
+            ax.bar(np.arange(2) + (i - 1.5) * w, vals, w, yerr=cis, capsize=3, color=col, label=lab)
+        ax.set_xticks(np.arange(2), ["3/3", "4/2"])
+        ax.set_xlabel("rozdělení B/K")
+        ax.set_title(f"Vliv pauz na čekání – {LOADS[load]}")
+        ax.grid(axis="y", alpha=0.3)
+    axes[0].set_ylabel("průměrné čekání ve frontě [min]")
+    axes[0].legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(OUT / "fig_breaks_effect.png", dpi=160)
+    plt.close(fig)
+
+
 def main():
     write_tables()
     rows = load_summary()
@@ -183,6 +219,7 @@ def main():
     fig_two(rows, "rho_B", "rho_K", "vytížení zaměstnanců ρ [–]", "Vytížení", "fig_utilization.png")
     fig_unfinished(rows)
     fig_queue_trace()
+    fig_breaks_effect()
     print("Grafy uloženy do", OUT)
 
 

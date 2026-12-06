@@ -1,33 +1,9 @@
-Hotovo: 14 scénářů × 30 replikací = 420 běhů za 3.6 s
+Hotovo: 24 scénářů × 30 replikací = 720 běhů za 7.2 s
 {
-  "base": {
-    "load": "base",
-    "max_D_variant": "base_B4K2",
-    "comparable_by_D": [
-      "base_B3K3",
-      "base_B4K2"
-    ],
-    "recommended": "base_B4K2",
-    "recommended_B": 4,
-    "recommended_K": 2,
-    "rule": "max D; mezi variantami bez významného párového rozdílu D min (W_B + W_K)",
-    "wait_sum_by_variant": {
-      "base_B3K3": 4.4913938345202205,
-      "base_B4K2": 2.6626187643034704
-    }
-  },
-  "high": {
-    "load": "high",
-    "max_D_variant": "high_B4K2",
-    "comparable_by_D": [
-      "high_B4K2"
-    ],
-    "recommended": "high_B4K2",
-    "recommended_B": 4,
-    "recommended_K": 2,
-    "rule": "max D; mezi variantami bez významného párového rozdílu D min (W_B + W_K)",
-    "wait_sum_by_variant": {
-      "high_B4K2": 11.643173516264874
-    }
+  "base": "base_B4K2",
+  "high": "high_B4K2",
+  "without_breaks": {
+    "base": "nobreak_base_B4K2",
+    "high": "nobreak_high_B4K2"
   }
 }

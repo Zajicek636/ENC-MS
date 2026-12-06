@@ -1,14 +1,19 @@
 """Diskrétní simulace tandemového SHO balení → kontrola v SimPy.
 
 Struktura modulu:
-  * ``ServiceDist``, ``ScenarioConfig``  – konfigurace a validace vstupů,
+  * ``ServiceDist``, ``BreakPlan``, ``ScenarioConfig`` – konfigurace a validace vstupů,
   * ``generate_inputs``                 – generování náhodných vstupů (oddělené proudy),
   * ``simulate``                        – vlastní simulační model (SimPy),
   * metriky počítá samostatný modul ``metrics.py``.
 
-Vazba na Petriho síť: každá změna stavu objednávky odpálí odpovídající přechod
-v ``petri_net.PetriNetMarking`` (t_arr, t_sB, t_eB, t_sK, t_eK), který kontroluje
-proveditelnost a invarianty sítě.
+Střídavé pauzy (volitelné, ``ScenarioConfig.breaks``): na každém pracovišti
+proces ``break_schedule`` postupně posílá pracovníky na pauzu (nejvýše jeden
+současně). Pauza žádá zdroj s vyšší prioritou než objednávky (``PriorityResource``),
+takže nepřeruší rozpracovanou obsluhu, ale předběhne čekající objednávky.
+
+Vazba na Petriho síť: každá změna stavu objednávky i začátek a konec pauzy odpálí
+odpovídající přechod v ``petri_net.PetriNetMarking`` (t_arr, t_sB, t_eB, t_sK, t_eK,
+t_bsB, t_beB, t_bsK, t_beK), který kontroluje proveditelnost a invarianty sítě.
 """
 from __future__ import annotations
 
@@ -56,6 +61,36 @@ class ServiceDist:
 
 
 @dataclass(frozen=True)
+class BreakPlan:
+    """Střídavé pauzy: každý pracovník jednu pauzu délky ``length``.
+
+    Na každém pracovišti chodí pracovníci na pauzu postupně (nejvýše jeden současně).
+    Plánovaný začátek i-té pauzy pracoviště je window_start + i·length; skutečný začátek
+    je nejdříve po skončení předchozí pauzy téhož pracoviště a až se některý pracovník
+    uvolní (rozpracovaná objednávka se dokončí – pauza obsluhu nepřerušuje). Splatná
+    pauza má přednost před čekajícími objednávkami (prioritní přechod v Petriho síti).
+    """
+
+    length: float
+    window_start: float
+
+    def validate(self, shift_length: float, max_staff: int) -> None:
+        for name, v in (("délka pauzy", self.length), ("začátek okna pauz", self.window_start)):
+            if not (isinstance(v, (int, float)) and math.isfinite(v)):
+                raise ValueError(f"{name} musí být konečné číslo, je {v!r}")
+        if self.length <= 0 or self.window_start < 0:
+            raise ValueError("Délka pauzy musí být kladná a začátek okna nezáporný")
+        if self.window_start + max_staff * self.length > shift_length:
+            raise ValueError("Plán pauz se nevejde do směny (window_start + n·length > H)")
+
+    def planned(self, i: int) -> float:
+        return self.window_start + i * self.length
+
+    def describe(self) -> str:
+        return f"střídavé {self.length:g} min od t = {self.window_start:g} min"
+
+
+@dataclass(frozen=True)
 class ScenarioConfig:
     """Parametry jednoho simulačního scénáře (jednotka času: minuta)."""
 
@@ -69,6 +104,7 @@ class ScenarioConfig:
     packing: ServiceDist
     checking: ServiceDist
     tags: tuple[str, ...] = field(default_factory=tuple)
+    breaks: BreakPlan | None = None
 
     def validate(self) -> None:
         for name, v in (("B", self.n_packers), ("K", self.n_checkers), ("N", self.total_staff)):
@@ -84,6 +120,8 @@ class ScenarioConfig:
             raise ValueError(f"Délka směny H musí být kladná a konečná, je {self.shift_length!r}")
         self.packing.validate("balení")
         self.checking.validate("kontrola")
+        if self.breaks is not None:
+            self.breaks.validate(self.shift_length, max(self.n_packers, self.n_checkers))
 
 
 @dataclass
@@ -158,6 +196,8 @@ class RunRecord:
     times: np.ndarray
     fired: dict[str, int]
     log: list = field(default_factory=list)
+    # pauzy: (pracoviště 'B'/'K', plánovaný začátek, skutečný začátek, konec)
+    breaks: list = field(default_factory=list)
 
 
 def simulate(cfg: ScenarioConfig, inputs: OrderInputs, check_invariants: bool = True,
@@ -173,23 +213,28 @@ def simulate(cfg: ScenarioConfig, inputs: OrderInputs, check_invariants: bool = 
         raise ValueError("Vstupy obsahují příchod v čase ≥ H")
 
     env = simpy.Environment()
-    packers = simpy.Resource(env, capacity=cfg.n_packers)
-    checkers = simpy.Resource(env, capacity=cfg.n_checkers)
-    net = PetriNetMarking(cfg.n_packers, cfg.n_checkers, check=check_invariants, keep_log=keep_log)
+    # PriorityResource: požadavek pauzy (priorita 0) má přednost před objednávkami
+    # (priorita 1); mezi objednávkami zůstává FIFO (stejná priorita ⇒ pořadí požadavků).
+    packers = simpy.PriorityResource(env, capacity=cfg.n_packers)
+    checkers = simpy.PriorityResource(env, capacity=cfg.n_checkers)
+    net = PetriNetMarking(cfg.n_packers, cfg.n_checkers, check=check_invariants, keep_log=keep_log,
+                          breaks=cfg.breaks is not None)
     n = len(inputs.arrival_times)
     rec = np.full((n, 5), np.nan)
+    break_log: list[tuple[str, float, float, float]] = []
+    ORDER_PRIO, BREAK_PRIO = 1, 0
 
     def consistency() -> None:
         # Značení sítě musí odpovídat obsazenosti zdrojů SimPy. SimPy přidělí uvolněný
         # zdroj čekajícímu požadavku o krok dříve, než proces požadavku pokračuje
         # (a odpálí t_sB/t_sK), proto platí S ≤ count ≤ kapacita, nikoli vždy rovnost.
         if check_invariants:
-            assert net.m["S_B"] <= packers.count <= cfg.n_packers, (net.m, packers.count)
-            assert net.m["S_K"] <= checkers.count <= cfg.n_checkers, (net.m, checkers.count)
+            assert net.m["S_B"] + net.m["Pz_B"] <= packers.count <= cfg.n_packers, (net.m, packers.count)
+            assert net.m["S_K"] + net.m["Pz_K"] <= checkers.count <= cfg.n_checkers, (net.m, checkers.count)
 
     def order(i: int):
         # fronta před balením → balení
-        with packers.request() as req:
+        with packers.request(priority=ORDER_PRIO) as req:
             yield req
             rec[i, 1] = env.now
             net.fire("t_sB", env.now, i)
@@ -200,7 +245,7 @@ def simulate(cfg: ScenarioConfig, inputs: OrderInputs, check_invariants: bool = 
         net.fire("t_eB", env.now, i)
         consistency()
         # fronta před kontrolou → kontrola
-        with checkers.request() as req:
+        with checkers.request(priority=ORDER_PRIO) as req:
             yield req
             rec[i, 3] = env.now
             net.fire("t_sK", env.now, i)
@@ -217,7 +262,27 @@ def simulate(cfg: ScenarioConfig, inputs: OrderInputs, check_invariants: bool = 
             net.fire("t_arr", env.now, i)
             env.process(order(i))
 
+    def break_schedule(res, n_staff: int, st: str):
+        # pracovníci téhož pracoviště chodí na pauzu postupně (střídavě)
+        plan = cfg.breaks
+        for i in range(n_staff):
+            planned = plan.planned(i)
+            if planned > env.now:
+                yield env.timeout(planned - env.now)
+            with res.request(priority=BREAK_PRIO) as req:
+                yield req
+                start = env.now
+                net.fire(f"t_bs{st}", env.now)
+                consistency()
+                yield env.timeout(plan.length)
+            net.fire(f"t_be{st}", env.now)
+            consistency()
+            break_log.append((st, planned, start, env.now))
+
     env.process(source())
+    if cfg.breaks is not None:
+        env.process(break_schedule(packers, cfg.n_packers, "B"))
+        env.process(break_schedule(checkers, cfg.n_checkers, "K"))
     env.run()  # konečný počet objednávek ⇒ simulace skončí po doběhu všech
 
     if check_invariants and n:
@@ -225,4 +290,4 @@ def simulate(cfg: ScenarioConfig, inputs: OrderInputs, check_invariants: bool = 
             raise AssertionError("Některá objednávka nedoběhla")
         if not np.all(np.diff(rec, axis=1) >= -1e-12):
             raise AssertionError("Porušeno pořadí operací (kontrola před balením?)")
-    return RunRecord(cfg, inputs.seed, rec, dict(net.fired), net.log)
+    return RunRecord(cfg, inputs.seed, rec, dict(net.fired), net.log, break_log)

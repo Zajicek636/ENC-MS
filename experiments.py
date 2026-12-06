@@ -27,7 +27,7 @@ import numpy as np
 import simpy
 
 from metrics import compute_metrics
-from simulation import ScenarioConfig, ServiceDist, generate_inputs, simulate
+from simulation import BreakPlan, ScenarioConfig, ServiceDist, generate_inputs, simulate
 
 # Kritické hodnoty Studentova t-rozdělení t_{0,975; df} (oboustranný 95% IS).
 _T975 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306,
@@ -49,7 +49,8 @@ def t975(df: int) -> float:
 SUMMARY_METRICS = ["A", "D", "U", "U_QB", "U_SB", "U_QK", "U_SK", "throughput_per_h",
                    "Lq_B_mean", "Lq_B_max", "Lq_K_mean", "Lq_K_max", "W_B_mean", "W_B_max",
                    "W_K_mean", "W_K_max", "W_B_cens_n", "W_K_cens_n", "rho_B", "rho_K",
-                   "T_sys_mean", "drain_after_H_min"]
+                   "rho_B_shift", "rho_K_shift", "break_B_min", "break_K_min",
+                   "break_B_delay_mean", "break_K_delay_mean", "T_sys_mean", "drain_after_H_min"]
 
 
 def load_config(path: Path) -> dict:
@@ -76,6 +77,8 @@ def build_scenarios(conf: dict) -> list[ScenarioConfig]:
         raise ValueError("N musí umožnit porovnání alespoň dvou rozdělení (N ≥ 3)")
     base = conf["experiment"]["baseline"]
     pk, ck = conf["service"]["packing"], conf["service"]["checking"]
+    bc = conf.get("breaks", {})
+    plan = BreakPlan(float(bc["length"]), float(bc["window_start"])) if bc.get("enabled") else None
 
     out: list[ScenarioConfig] = []
     for load in ("base", "high"):
@@ -85,7 +88,13 @@ def build_scenarios(conf: dict) -> list[ScenarioConfig]:
             if load == base["load"] and b == base["packers"] and k == base["checkers"]:
                 tags = ("main", "baseline")
             out.append(ScenarioConfig(f"{load}_B{b}K{k}", load, lam, b, k, n, h,
-                                      _dist(pk), _dist(ck), tags))
+                                      _dist(pk), _dist(ck), tags, plan))
+    if plan is not None and bc.get("compare_without_breaks"):
+        for load in ("base", "high"):
+            lam = float(loads[load]["rate_per_hour"]) / 60.0
+            for b, k in splits:
+                out.append(ScenarioConfig(f"nobreak_{load}_B{b}K{k}", load, lam, b, k, n, h,
+                                          _dist(pk), _dist(ck), ("nobreak",), None))
     sens = conf.get("sensitivity", {})
     if sens.get("enabled"):
         kind = sens["distribution"]
@@ -93,7 +102,7 @@ def build_scenarios(conf: dict) -> list[ScenarioConfig]:
             lam = float(loads[load]["rate_per_hour"]) / 60.0
             for b, k in sens["splits"]:
                 out.append(ScenarioConfig(f"sens-{kind}_{load}_B{b}K{k}", load, lam, b, k, n, h,
-                                          _dist(pk, kind), _dist(ck, kind), ("sensitivity",)))
+                                          _dist(pk, kind), _dist(ck, kind), ("sensitivity",), plan))
     for s in out:
         s.validate()  # neplatné scénáře se nespustí
     return out
@@ -108,7 +117,7 @@ def run_all(scenarios: list[ScenarioConfig], replications: int, base_seed: int) 
             run = simulate(s, inputs, check_invariants=True)
             row = compute_metrics(run)
             row["replication"] = r
-            row["group"] = "sensitivity" if "sensitivity" in s.tags else "main"
+            row["group"] = next(g for g in ("sensitivity", "nobreak", "main") if g in s.tags)
             row["baseline"] = "baseline" in s.tags
             rows.append(row)
     return rows
@@ -122,7 +131,7 @@ def summarize(rows: list[dict]) -> list[dict]:
     for sid, rs in by_sc.items():
         first = rs[0]
         row = {k: first[k] for k in ("scenario_id", "group", "baseline", "load", "arrival_rate_per_h",
-                                     "B", "K", "N", "H_min", "packing", "checking")}
+                                     "B", "K", "N", "H_min", "packing", "checking", "breaks")}
         row["replications"] = len(rs)
         for m in SUMMARY_METRICS:
             x = np.array([r[m] for r in rs], dtype=float)
@@ -161,7 +170,7 @@ def paired(rows: list[dict], a: str, b: str, metric: str) -> dict:
             "significant": bool(n > 1 and (mean - hw > 0 or mean + hw < 0))}
 
 
-def decide(rows: list[dict], summary: list[dict], load: str) -> dict:
+def decide(rows: list[dict], summary: list[dict], load: str, group: str = "main") -> dict:
     """Předem stanovené rozhodovací pravidlo (vlastní návrh, ne požadavek Z1):
 
     1. Kandidát = varianta s nejvyšším průměrným D.
@@ -172,7 +181,7 @@ def decide(rows: list[dict], summary: list[dict], load: str) -> dict:
        stejné A, takže U = A − D je jen zrcadlem D – oprava pravidla, viz decisions.md.)
     4. Vytížení a maxima front se uvádějí jako doplňující informace.
     """
-    cand = [s for s in summary if s["load"] == load and s["group"] == "main"]
+    cand = [s for s in summary if s["load"] == load and s["group"] == group]
     best = max(cand, key=lambda s: s["D__mean"])
     group = []
     for s in cand:
@@ -250,7 +259,17 @@ def main(argv: list[str] | None = None) -> None:
             for m in ("D", "U", "W_B_mean", "W_K_mean"):
                 diffs.append({"reference": ref, **paired(rows, s["scenario_id"], ref, m)})
 
+    # Vliv pauz při stejném rozdělení a zatížení (párováno seedem, identické vstupy)
+    for s in summary:
+        if s["group"] == "main":
+            ref = "nobreak_" + s["scenario_id"]
+            if any(x["scenario_id"] == ref for x in summary):
+                for m in ("D", "U", "W_B_mean", "W_K_mean", "Lq_B_mean", "Lq_K_mean"):
+                    diffs.append({"reference": ref, **paired(rows, s["scenario_id"], ref, m)})
+
     rec = {load: decide(rows, summary, load) for load in ("base", "high")}
+    if any(s["group"] == "nobreak" for s in summary):
+        rec["without_breaks"] = {load: decide(rows, summary, load, group="nobreak") for load in ("base", "high")}
     # Citlivost: zachová se pořadí doporučené varianty i při exponenciálních dobách obsluhy?
     sens = [s for s in summary if s["group"] == "sensitivity"]
     if sens:
@@ -289,7 +308,9 @@ def main(argv: list[str] | None = None) -> None:
     with open(out / "metadata.json", "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
     print(f"Hotovo: {len(scenarios)} scénářů × {reps} replikací = {len(rows)} běhů za {elapsed:.1f} s")
-    print(json.dumps({k: v for k, v in rec.items() if k != "sensitivity"}, ensure_ascii=False, indent=2))
+    short = {k: {ld: v[ld]["recommended"] for ld in ("base", "high")} if k == "without_breaks"
+             else v["recommended"] for k, v in rec.items() if k != "sensitivity"}
+    print(json.dumps(short, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

@@ -6,6 +6,9 @@ Konvence sledovaného intervalu (vlastní návrh):
     (dokončení kontroly přesně v H se počítá mezi dokončené D),
   * vše po H (doběh) se vykazuje zvlášť a do ukazatelů intervalu se nezapočítá.
 
+Vytížení ρ = ∫busy(t)dt / (kapacita·H − čas pauz v [0, H]) – podíl dostupného
+pracovního času, kdy pracovník obsluhoval objednávku; bez pauz se jmenovatel rovná c·H.
+
 Stav objednávky v okamžiku H (prázdný start):
   D   … t_eK ≤ H                 S_K … t_sK ≤ H < t_eK
   Q_K … t_eB ≤ H < t_sK          S_B … t_sB ≤ H < t_eB
@@ -88,6 +91,24 @@ def compute_metrics(run: RunRecord) -> dict[str, float | int | str]:
     busy_b = float(_overlap(t[:, SB], t[:, EB], h).sum())
     busy_k = float(_overlap(t[:, SK], t[:, EK], h).sum())
 
+    # Pauzy: čas pauz v [0, H] a zpoždění skutečného začátku proti plánu
+    brk = {"B": [], "K": []}
+    for st, planned, start, end in run.breaks:
+        brk[st].append((planned, start, end))
+    def break_time(st):
+        if not brk[st]:
+            return 0.0
+        arr = np.array(brk[st])
+        return float(_overlap(arr[:, 1], arr[:, 2], h).sum())
+    def break_delay(st):
+        if not brk[st]:
+            return math.nan
+        arr = np.array(brk[st])
+        return float(np.mean(arr[:, 1] - arr[:, 0]))
+    brk_b, brk_k = break_time("B"), break_time("K")
+    avail_b = cfg.n_packers * h - brk_b   # dostupný pracovní čas baličů v [0, H]
+    avail_k = cfg.n_checkers * h - brk_k
+
     tsys = t[in_d, EK] - a[in_d]
     ts_mean, ts_max, _ = _stats(tsys)
     drain_end = float(np.max(t[:, EK])) if n else math.nan
@@ -127,8 +148,17 @@ def compute_metrics(run: RunRecord) -> dict[str, float | int | str]:
         "W_K_sum": wk_sum,
         "W_K_cens_n": int(len(cens_k)),
         "W_K_cens_mean_elapsed": _stats(cens_k)[0],
-        "rho_B": busy_b / (cfg.n_packers * h),
-        "rho_K": busy_k / (cfg.n_checkers * h),
+        # vytížení z dostupného pracovního času (kapacita·H minus pauzy v [0, H])
+        "rho_B": busy_b / avail_b,
+        "rho_K": busy_k / avail_k,
+        # vytížení z celé délky směny (včetně času pauz ve jmenovateli)
+        "rho_B_shift": busy_b / (cfg.n_packers * h),
+        "rho_K_shift": busy_k / (cfg.n_checkers * h),
+        "breaks": cfg.breaks.describe() if cfg.breaks else "bez pauz",
+        "break_B_min": brk_b,
+        "break_K_min": brk_k,
+        "break_B_delay_mean": break_delay("B"),
+        "break_K_delay_mean": break_delay("K"),
         "T_sys_mean": ts_mean,
         "T_sys_max": ts_max,
         "drain_end_min": drain_end,

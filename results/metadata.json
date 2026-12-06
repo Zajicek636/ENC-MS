@@ -1,13 +1,13 @@
 {
   "command": "python.exe experiments.py",
-  "started_utc": "2026-12-06T00:38:55+00:00",
-  "elapsed_s": 3.57,
+  "started_utc": "2026-12-06T00:56:20+00:00",
+  "elapsed_s": 7.15,
   "python": "3.14.4",
   "simpy": "4.1.2",
   "numpy": "2.5.5",
   "platform": "Windows-11-10.0.26300-SP0",
   "config_file": "config.toml",
-  "config_sha256": "e8825c1c976cae2eacc9d1d161f9be453917b14339a2fb39d156cecb9ec3f881",
+  "config_sha256": "d9ce36c4d508d8044bacfb1dc7cb2c15407f4f74afe736b2c231f8480cdc3050",
   "config": {
     "model": {
       "time_unit": "min",
@@ -38,6 +38,12 @@
         "mean": 3.0,
         "k": 3
       }
+    },
+    "breaks": {
+      "enabled": true,
+      "length": 30.0,
+      "window_start": 180.0,
+      "compare_without_breaks": true
     },
     "experiment": {
       "replications": 30,
@@ -112,10 +118,20 @@
     "high_B3K3",
     "high_B4K2",
     "high_B5K1",
+    "nobreak_base_B1K5",
+    "nobreak_base_B2K4",
+    "nobreak_base_B3K3",
+    "nobreak_base_B4K2",
+    "nobreak_base_B5K1",
+    "nobreak_high_B1K5",
+    "nobreak_high_B2K4",
+    "nobreak_high_B3K3",
+    "nobreak_high_B4K2",
+    "nobreak_high_B5K1",
     "sens-exponential_base_B3K3",
     "sens-exponential_base_B4K2",
     "sens-exponential_high_B3K3",
     "sens-exponential_high_B4K2"
   ],
-  "n_runs": 420
+  "n_runs": 720
 }

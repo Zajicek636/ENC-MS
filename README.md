@@ -6,7 +6,7 @@ Semestrální projekt předmětu ENC-MS Modelování a simulace (PEF MENDELU). J
 
 ## Výsledek ve zkratce
 
-Při N = 6 zaměstnancích se doporučuje rozdělení **4 baliči / 2 kontroloři** pro základní (30 obj./h) i zvýšené (39 obj./h) zatížení. Při 30 obj./h dokončí 4/2 srovnatelně jako 3/3, ale s kratším čekáním. Při 39 obj./h dokončí o ≈ 17 objednávek za směnu více. Podrobnosti jsou v [results/vysledky.md](results/vysledky.md).
+Při N = 6 zaměstnancích se doporučuje rozdělení **4 baliči / 2 kontroloři** pro základní (30 obj./h) i zvýšené (39 obj./h) zatížení. Model zahrnuje střídavé obědové pauzy (každý zaměstnanec 30 min, na pracovišti nejvýše jeden současně). Při 30 obj./h dokončí 4/2 nepatrně více než 3/3 (+1,7 objednávky) a s kratším celkovým čekáním. Při 39 obj./h dokončí o ≈ 22 objednávek za směnu více. Doporučení platí s pauzami i bez nich; pauzy při zvýšené zátěži sníží počet dokončených o 11–16 objednávek a u 4/2 v poledne prodlužují frontu před kontrolou. Podrobnosti jsou v [results/vysledky.md](results/vysledky.md).
 
 ## Spuštění
 
@@ -34,13 +34,13 @@ python -m venv .venv
 .venv\Scripts\python make_presentation.py
 ```
 
-Pořadí kroků: testy → kontrola a diagram sítě → experimenty (420 běhů, několik sekund) → grafy a tabulky → prezentace. Při stejném `config.toml` dávají experimenty identické výsledky (pevné seedy).
+Pořadí kroků: testy → kontrola a diagram sítě → experimenty (720 běhů, několik sekund) → grafy a tabulky → prezentace. Při stejném `config.toml` dávají experimenty identické výsledky (pevné seedy).
 
 ## Jednotky a konvence
 
 - Čas se měří v **minutách**, intenzity se v konfiguraci zadávají v obj./h.
 - Sledovaný interval je [0, H], H = 480 min, start s prázdným systémem. Objednávky vznikají v [0, H). Objednávka je dokončená, pokud její kontrola skončí v čase ≤ H. Doběh po H se vykazuje zvlášť.
-- Vytížení se uvádí jako podíl 0–1, čekání v minutách a délky front v kusech.
+- Vytížení se uvádí jako podíl 0–1 dostupného pracovního času (bez pauz), čekání v minutách a délky front v kusech.
 
 ## Struktura
 
@@ -48,12 +48,12 @@ Pořadí kroků: testy → kontrola a diagram sítě → experimenty (420 běhů
 |---|---|
 | [config.toml](config.toml) | všechny parametry, scénáře, replikace a seedy |
 | [petri_net.py](petri_net.py) | definice P/T sítě (P, T, F, W, C, M0), incidenční matice, invarianty, kontrola odpalování, kreslení diagramu |
-| [simulation.py](simulation.py) | konfigurace a validace, generování náhodných vstupů, simulační model SimPy |
+| [simulation.py](simulation.py) | konfigurace a validace (včetně plánu pauz), generování náhodných vstupů, simulační model SimPy |
 | [metrics.py](metrics.py) | výpočet ukazatelů jednoho běhu (stav v H, fronty, čekání, vytížení) |
 | [experiments.py](experiments.py) | scénáře, replikace, agregace, párové rozdíly, rozhodovací pravidlo, export |
 | [report.py](report.py) | grafy `results/fig_*.png` a tabulky `results/results_tables.md` |
 | [make_presentation.py](make_presentation.py) | generuje [presentation.pptx](presentation.pptx) ze stejných dat |
-| [tests/test_simulation.py](tests/test_simulation.py) | 30 deterministických, hraničních a reprodukčních testů |
+| [tests/test_simulation.py](tests/test_simulation.py) | 37 deterministických, hraničních a reprodukčních testů (včetně pauz) |
 | [model.md](model.md) | vymezení systému, parametry, formální Petriho síť, vazba na SimPy, metriky |
 | [petri_net.svg](petri_net.svg) | diagram Petriho sítě |
 | [decisions.md](decisions.md) | vstupní audit, rozhodnutí, opravy, otevřené otázky |

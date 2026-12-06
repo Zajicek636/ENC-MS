@@ -16,14 +16,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from experiments import build_scenarios, load_config, paired, run_all  # noqa: E402
 from metrics import compute_metrics  # noqa: E402
-from petri_net import PetriNetMarking, TransitionNotEnabled, check_structure  # noqa: E402
-from simulation import OrderInputs, ScenarioConfig, ServiceDist, generate_inputs, simulate  # noqa: E402
+from petri_net import PLACES, PetriNetMarking, TransitionNotEnabled, check_structure  # noqa: E402
+from simulation import BreakPlan, OrderInputs, ScenarioConfig, ServiceDist, generate_inputs, simulate  # noqa: E402
 
 DET = ServiceDist("deterministic", 1.0)
 
 
-def cfg(B=1, K=1, H=100.0, lam=0.5, pack=None, check=None, sid="test"):
-    return ScenarioConfig(sid, "test", lam, B, K, B + K, H, pack or DET, check or DET)
+def cfg(B=1, K=1, H=100.0, lam=0.5, pack=None, check=None, sid="test", breaks=None):
+    return ScenarioConfig(sid, "test", lam, B, K, B + K, H, pack or DET, check or DET, breaks=breaks)
 
 
 def run(c, arr, pack, check, **kw):
@@ -53,8 +53,9 @@ def test_single_order():
     assert m["W_B_mean"] == 0 and m["W_K_mean"] == 0
     assert m["T_sys_mean"] == 8.0 and m["D"] == 1 and m["U"] == 0
     assert [e[1] for e in r.log] == ["t_arr", "t_sB", "t_eB", "t_sK", "t_eK"]
-    final = r.log[-1][3]  # značení (G,Q_B,S_B,R_B,Q_K,S_K,R_K,D)
-    assert final == (1, 0, 0, 1, 0, 0, 1, 1)  # oba zdroje uvolněny
+    final = dict(zip(PLACES, r.log[-1][3]))
+    assert final == {"G": 1, "Q_B": 0, "S_B": 0, "R_B": 1, "Pc_B": 0, "Pz_B": 0,
+                     "Q_K": 0, "S_K": 0, "R_K": 1, "Pc_K": 0, "Pz_K": 0, "D": 1}  # oba zdroje uvolněny
     assert m["rho_B"] == pytest.approx(5 / 100) and m["rho_K"] == pytest.approx(3 / 100)
 
 
@@ -227,3 +228,80 @@ def test_experiment_pipeline_small():
     rows = run_all([s for s in sc if s.scenario_id in ("base_B3K3", "base_B4K2")], 3, 1)
     p = paired(rows, "base_B4K2", "base_B3K3", "A")
     assert p["diff_mean"] == 0  # stejné vstupy ⇒ stejný počet příchodů
+
+
+# --- Střídavé pauzy -------------------------------------------------------------
+BRK = BreakPlan(length=30.0, window_start=10.0)
+
+
+def test_order_waits_while_only_worker_is_on_break():
+    # B = K = 1; pauza baliče 10–40, kontrolora 10–40. Objednávka v čase 15 čeká do 40.
+    r, m = run(cfg(H=200, breaks=BRK), [15.0], [5.0], [3.0])
+    assert r.times[0].tolist() == [15.0, 40.0, 45.0, 45.0, 48.0]
+    assert m["W_B_mean"] == 25.0
+    assert sorted(r.breaks) == [("B", 10.0, 10.0, 40.0), ("K", 10.0, 10.0, 40.0)]
+    assert m["break_B_min"] == 30.0 and m["break_K_min"] == 30.0
+
+
+def test_break_does_not_interrupt_service_and_has_priority():
+    # Obj.0 se balí 5–15; pauza plánovaná na 10 začne až v 15 (obsluha se nepřerušuje).
+    # Obj.1 přijde v 12 a čeká; pauza má přednost ⇒ obj.1 začne až po pauze v 45.
+    r, m = run(cfg(H=200, breaks=BRK), [5.0, 12.0], [10.0, 2.0], [1.0, 1.0])
+    pack_break = [b for b in r.breaks if b[0] == "B"][0]
+    assert pack_break == ("B", 10.0, 15.0, 45.0)
+    assert r.times[1, 1] == 45.0
+    assert m["break_B_delay_mean"] == 5.0
+
+
+def test_breaks_staggered_one_at_a_time_and_each_worker_once():
+    c = cfg(B=4, K=2, H=480, lam=0.65, breaks=BreakPlan(30.0, 180.0), **ERL)
+    r = simulate(c, generate_inputs(c, 5), check_invariants=True)
+    for st, n in (("B", 4), ("K", 2)):
+        bl = sorted(b for b in r.breaks if b[0] == st)
+        assert len(bl) == n and r.fired[f"t_bs{st}"] == n and r.fired[f"t_be{st}"] == n
+        for (_, _, s1, e1), (_, _, s2, _) in zip(bl, bl[1:]):
+            assert s2 >= e1  # nepřekrývají se ⇒ nejvýše jeden na pauze
+        assert all(start >= planned for _, planned, start, _ in bl)
+    m = compute_metrics(r)
+    assert 0 <= m["rho_B"] <= 1 and 0 <= m["rho_K"] <= 1
+    assert m["rho_B"] >= m["rho_B_shift"]
+    assert m["break_B_min"] == pytest.approx(120.0) and m["break_K_min"] == pytest.approx(60.0)
+
+
+def test_breaks_change_nothing_when_disabled():
+    c0 = cfg(B=3, K=3, H=480, **ERL)
+    inp = generate_inputs(c0, 3)
+    m0 = compute_metrics(simulate(c0, inp))
+    assert m0["break_B_min"] == 0 and m0["rho_B"] == m0["rho_B_shift"]
+    c1 = cfg(B=3, K=3, H=480, breaks=BreakPlan(30.0, 180.0), **ERL)
+    m1 = compute_metrics(simulate(c1, inp))
+    assert m1["A"] == m0["A"]  # stejné vstupy, pauzy mění jen dostupnou kapacitu
+    assert m1["break_B_min"] == pytest.approx(90.0) and m1["break_K_min"] == pytest.approx(90.0)
+
+
+def test_break_plan_validation():
+    with pytest.raises(ValueError):
+        cfg(B=5, K=1, H=300, breaks=BreakPlan(30.0, 180.0)).validate()  # 180 + 5·30 > 300
+    with pytest.raises(ValueError):
+        cfg(breaks=BreakPlan(0.0, 10.0)).validate()
+    with pytest.raises(ValueError):
+        cfg(breaks=BreakPlan(30.0, -1.0)).validate()
+
+
+def test_petri_break_priority_structure():
+    net = PetriNetMarking(1, 1, breaks=True)
+    net.fire("t_bsB")
+    with pytest.raises(TransitionNotEnabled):
+        net.fire("t_bsB")  # druhá pauza: žádný volný balič (a kapacita Pz_B = 1)
+    net.fire("t_arr")
+    with pytest.raises(TransitionNotEnabled):
+        net.fire("t_sB")  # jediný balič je na pauze
+    net.fire("t_beB")
+    net.fire("t_sB")
+    assert net.m["Pc_B"] == 0 and net.m["S_B"] == 1
+
+
+def test_petri_two_breaks_cannot_overlap():
+    net = PetriNetMarking(2, 1, breaks=True)
+    net.fire("t_bsB")
+    assert not net.enabled("t_bsB")  # R_B = 1, Pc_B = 1, ale C(Pz_B) = 1

@@ -31,6 +31,18 @@ distribution = "erlang"
 mean = 3.0                    # E[doba kontroly] = 3 min
 k = 3                         # variační koeficient 1/sqrt(3) ≈ 0,58 (standardizovanější úkon)
 
+[breaks]
+# Střídavé (obědové) pauzy – MODELOVÝ PŘEDPOKLAD – návrh.
+# Každý zaměstnanec má jednu pauzu 30 min; na každém pracovišti chodí na pauzu postupně
+# (nejvýše jeden současně), i-tá pauza pracoviště je plánována na window_start + i·length.
+# Při začátku směny v 8:00 odpovídá okno 180 min přibližně 11:00 (poslední pauza nejpozději
+# 13:30 při 5 pracovnících). Pauza nepřerušuje rozpracovanou objednávku, ale má přednost
+# před čekajícími. Příchody objednávek během pauz pokračují. Délka směny H se nemění.
+enabled = true
+length = 30.0
+window_start = 180.0
+compare_without_breaks = true   # srovnávací skupina „nobreak“ (stejné scénáře bez pauz)
+
 [experiment]
 replications = 30             # nezávislé replikace každého scénáře
 base_seed = 20261101          # seed replikace r = base_seed + r (r = 0..R-1)

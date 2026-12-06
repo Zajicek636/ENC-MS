@@ -45,6 +45,15 @@
 4. **Zdrojový přechod:** pomocné místo G se smyčkou podle vzoru S03-P040 místo přechodu bez vstupů.
 5. **Kapacita ω** pro fronty a místo D je vlastní rozšíření zápisu C: P → ℕ ze skript.
 6. **Experiment:** všech 5 rozdělení při obou zatíženích. Z1 požaduje „vybrané varianty“ při zvýšené intenzitě a úplný výčet je jeho nadmnožinou za zanedbatelnou výpočetní cenu. Navíc citlivost na exponenciální doby obsluhy (3/3, 4/2).
+7. **Střídavé obědové pauzy** (doplněno 2026-12-06 na žádost uživatele, viz níže): jedna pauza 30 min na zaměstnance, na pracovišti nejvýše jeden současně, i-tá pauza plánována na 180 + 30·i min, pauza nepřerušuje rozpracovanou objednávku a má přednost před čekajícími. Délka, okno a pravidla jsou můj návrh (MODELOVÝ PŘEDPOKLAD – návrh).
+
+## Rozšíření: obědové pauzy (2026-12-06)
+
+- Uživatel se zeptal, zda model počítá s obědovou pauzou. Původní model pauzy neobsahoval (výslovný předpoklad v model.md §1.5).
+- Na otázku, zda pauzy doplnit, uživatel zvolil **„Ano, střídavé pauzy“**, tj. pauzy se střídají tak, aby provoz nestál.
+- Realizace: Petriho síť rozšířena o místa Pc_*, Pz_* a prioritní přechody t_bs*, t_be* (model.md §3); v SimPy `PriorityResource` a proces `break_schedule` (model.md §4); vytížení se nově vztahuje k dostupnému času bez pauz, vytížení ze směny se uvádí zvlášť (model.md §5). Přibylo 7 testů (celkem 37).
+- Hlavní experiment běží s pauzami. Stejné scénáře bez pauz se počítají jako srovnávací skupina `nobreak` a dávají přesně původní výsledky (regresní kontrola).
+- Dopad: doporučení 4/2 se nezměnilo. Při 30 obj./h je nově rozdíl D 4/2 − 3/3 statisticky významný (+1,7 [0,2; 3,2]), dříve nevýznamný (+0,6); pravidlo proto už neporovnává čekání, ale vybírá 4/2 přímo podle D. Při 39 obj./h pauzy sníží D o 11–16 objednávek (results/vysledky.md §3).
 
 ## Opravy během práce
 
@@ -56,7 +65,7 @@
 
 ## Otevřené otázky pro uživatele / vyučujícího
 
-1. **Potvrdit nebo upravit modelové parametry** (N, H, λ_base, λ_high, rozdělení a střední hodnoty dob obsluhy, počet replikací). Po změně stačí `python experiments.py && python report.py && python make_presentation.py`.
+1. **Potvrdit nebo upravit modelové parametry** (N, H, λ_base, λ_high, rozdělení a střední hodnoty dob obsluhy, plán pauz – délka 30 min a začátek okna 180. min, počet replikací). Po změně stačí `python experiments.py && python report.py && python make_presentation.py`.
 2. Bylo zadání Z1 schváleno vyučujícím?
 3. Termín obhajoby (zdrojové kódy se odevzdávají den předem) a požadovaný formát odevzdání (ZIP / repozitář).
 4. Bylo již splněno odevzdání vymezení oblasti do UIS (S13)? Podklad je v `vymezeni_oblasti.md`.
