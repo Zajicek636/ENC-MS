@@ -1,0 +1,6 @@
+# Ověřeno v prostředí Python 3.14.4 (Windows 11), virtuální prostředí .venv, 2026-12-06
+simpy==4.1.2
+numpy==2.5.5
+matplotlib==3.11.2
+python-pptx==1.0.2   # jen pro make_presentation.py
+pytest==9.2.0        # jen pro testy

@@ -1,0 +1,121 @@
+{
+  "command": "python.exe experiments.py",
+  "started_utc": "2026-12-06T00:38:55+00:00",
+  "elapsed_s": 3.57,
+  "python": "3.14.4",
+  "simpy": "4.1.2",
+  "numpy": "2.5.5",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "config_file": "config.toml",
+  "config_sha256": "e8825c1c976cae2eacc9d1d161f9be453917b14339a2fb39d156cecb9ec3f881",
+  "config": {
+    "model": {
+      "time_unit": "min",
+      "shift_length": 480.0,
+      "total_staff": 6
+    },
+    "arrivals": {
+      "distribution": "exponential"
+    },
+    "loads": {
+      "base": {
+        "label": "základní zatížení",
+        "rate_per_hour": 30.0
+      },
+      "high": {
+        "label": "zvýšené zatížení (+30 %)",
+        "rate_per_hour": 39.0
+      }
+    },
+    "service": {
+      "packing": {
+        "distribution": "erlang",
+        "mean": 5.0,
+        "k": 2
+      },
+      "checking": {
+        "distribution": "erlang",
+        "mean": 3.0,
+        "k": 3
+      }
+    },
+    "experiment": {
+      "replications": 30,
+      "base_seed": 20261101,
+      "baseline": {
+        "load": "base",
+        "packers": 3,
+        "checkers": 3
+      },
+      "splits": "all"
+    },
+    "sensitivity": {
+      "enabled": true,
+      "distribution": "exponential",
+      "splits": [
+        [
+          3,
+          3
+        ],
+        [
+          4,
+          2
+        ]
+      ],
+      "loads": [
+        "base",
+        "high"
+      ]
+    }
+  },
+  "replications": 30,
+  "seeds": [
+    20261101,
+    20261102,
+    20261103,
+    20261104,
+    20261105,
+    20261106,
+    20261107,
+    20261108,
+    20261109,
+    20261110,
+    20261111,
+    20261112,
+    20261113,
+    20261114,
+    20261115,
+    20261116,
+    20261117,
+    20261118,
+    20261119,
+    20261120,
+    20261121,
+    20261122,
+    20261123,
+    20261124,
+    20261125,
+    20261126,
+    20261127,
+    20261128,
+    20261129,
+    20261130
+  ],
+  "scenarios": [
+    "base_B1K5",
+    "base_B2K4",
+    "base_B3K3",
+    "base_B4K2",
+    "base_B5K1",
+    "high_B1K5",
+    "high_B2K4",
+    "high_B3K3",
+    "high_B4K2",
+    "high_B5K1",
+    "sens-exponential_base_B3K3",
+    "sens-exponential_base_B4K2",
+    "sens-exponential_high_B3K3",
+    "sens-exponential_high_B4K2"
+  ],
+  "n_runs": 420
+}

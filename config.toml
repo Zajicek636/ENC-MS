@@ -1,0 +1,46 @@
+# Konfigurace experimentů – Balení objednávek malého e-shopu (ENC-MS)
+#
+# VŠECHNY HODNOTY JSOU MODELOVÝ PŘEDPOKLAD – NÁVRH (Z1 §2 hodnoty nestanovuje).
+# Nejde o měření existujícího e-shopu. Jednotka času: minuta.
+
+[model]
+time_unit = "min"
+shift_length = 480.0          # H: jedna osmihodinová směna, sledovaný interval [0, H]
+total_staff = 6               # N: pevný celkový počet zaměstnanců (B + K = N)
+
+[arrivals]
+# Poissonův proces s konstantní intenzitou: časy mezi příchody ~ Exp(střední hodnota 1/λ).
+# První objednávka přichází po prvním exponenciálním intervalu od t = 0 (prázdný start).
+distribution = "exponential"
+
+[loads.base]
+label = "základní zatížení"
+rate_per_hour = 30.0          # λ_base = 0,5 obj./min
+
+[loads.high]
+label = "zvýšené zatížení (+30 %)"
+rate_per_hour = 39.0          # λ_high = 0,65 obj./min
+
+[service.packing]
+distribution = "erlang"       # Erlang (gama s celočíselným tvarem k), vždy kladné hodnoty
+mean = 5.0                    # E[doba balení] = 5 min
+k = 2                         # variační koeficient 1/sqrt(2) ≈ 0,71
+
+[service.checking]
+distribution = "erlang"
+mean = 3.0                    # E[doba kontroly] = 3 min
+k = 3                         # variační koeficient 1/sqrt(3) ≈ 0,58 (standardizovanější úkon)
+
+[experiment]
+replications = 30             # nezávislé replikace každého scénáře
+base_seed = 20261101          # seed replikace r = base_seed + r (r = 0..R-1)
+baseline = { load = "base", packers = 3, checkers = 3 }   # základní provozní scénář
+# Rozdělení B/K: všechny přípustné kombinace B = 1..N-1 při obou zatíženích.
+splits = "all"
+
+[sensitivity]
+# Citlivost doporučení na tvar rozdělení doby obsluhy (stejné střední hodnoty, exponenciální).
+enabled = true
+distribution = "exponential"
+splits = [[3, 3], [4, 2]]
+loads = ["base", "high"]

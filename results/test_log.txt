@@ -1,0 +1,38 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0 -- C:\ENC-MS\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\ENC-MS
+collecting ... collected 30 items
+
+tests/test_simulation.py::test_petri_structure_invariants PASSED         [  3%]
+tests/test_simulation.py::test_petri_cannot_check_before_packing PASSED  [  6%]
+tests/test_simulation.py::test_single_order PASSED                       [ 10%]
+tests/test_simulation.py::test_fifo_single_server_hand_calculated PASSED [ 13%]
+tests/test_simulation.py::test_fifo_order_kept_with_different_service_times PASSED [ 16%]
+tests/test_simulation.py::test_queue_before_checking PASSED              [ 20%]
+tests/test_simulation.py::test_parallel_capacity PASSED                  [ 23%]
+tests/test_simulation.py::test_states_at_horizon PASSED                  [ 26%]
+tests/test_simulation.py::test_completion_exactly_at_H_counts_as_done PASSED [ 30%]
+tests/test_simulation.py::test_order_in_service_at_H_not_counted PASSED  [ 33%]
+tests/test_simulation.py::test_simpy_run_until_does_not_process_events_at_until PASSED [ 36%]
+tests/test_simulation.py::test_zero_arrivals PASSED                      [ 40%]
+tests/test_simulation.py::test_invalid_config_rejected[kw0] PASSED       [ 43%]
+tests/test_simulation.py::test_invalid_config_rejected[kw1] PASSED       [ 46%]
+tests/test_simulation.py::test_invalid_config_rejected[kw2] PASSED       [ 50%]
+tests/test_simulation.py::test_invalid_config_rejected[kw3] PASSED       [ 53%]
+tests/test_simulation.py::test_invalid_config_rejected[kw4] PASSED       [ 56%]
+tests/test_simulation.py::test_invalid_config_rejected[kw5] PASSED       [ 60%]
+tests/test_simulation.py::test_invalid_config_rejected[kw6] PASSED       [ 63%]
+tests/test_simulation.py::test_invalid_config_rejected[kw7] PASSED       [ 66%]
+tests/test_simulation.py::test_staff_sum_must_match_N PASSED             [ 70%]
+tests/test_simulation.py::test_invalid_inputs_rejected PASSED            [ 73%]
+tests/test_simulation.py::test_random_run_invariants_and_ranges[3-3-0.5] PASSED [ 76%]
+tests/test_simulation.py::test_random_run_invariants_and_ranges[4-2-0.65] PASSED [ 80%]
+tests/test_simulation.py::test_random_run_invariants_and_ranges[1-5-0.65] PASSED [ 83%]
+tests/test_simulation.py::test_random_run_invariants_and_ranges[5-1-0.5] PASSED [ 86%]
+tests/test_simulation.py::test_reproducibility_and_independence PASSED   [ 90%]
+tests/test_simulation.py::test_common_random_numbers_across_splits_and_loads PASSED [ 93%]
+tests/test_simulation.py::test_input_distributions_have_expected_means PASSED [ 96%]
+tests/test_simulation.py::test_experiment_pipeline_small PASSED          [100%]
+
+============================= 30 passed in 0.66s ==============================
